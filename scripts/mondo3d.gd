@@ -258,8 +258,34 @@ func _isole() -> void:
 				mi.material_override = scoglio if tipo.begins_with("roccia") else kit
 			if tipo in ["roccia_a", "roccia_b", "cassa", "barile2"]:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif tipo in ["chioma_a", "chioma_b", "palma"] or del_kit:
+				_verde.append(mi)
 			radice.add_child(mi)
 		tmp.free()
+
+## Se il dispositivo fatica (sotto i 28 fotogrammi al secondo per qualche secondo) si alleggerisce da solo:
+## prima le ombre di piante e case, poi tutte le ombre, infine un 3D un po' meno definito.
+var _verde := []
+var _leggero := 0
+var _t_fps := 0.0
+var _n_fps := 0
+func _controlla_fluidita(d: float) -> void:
+	if d > 0.4 or _leggero >= 3:      # scheda nascosta o caricamento: non conta
+		return
+	_t_fps += d
+	_n_fps += 1
+	if _t_fps < 4.0:
+		return
+	if _n_fps / _t_fps < 28.0:
+		_leggero += 1
+		match _leggero:
+			1:
+				for x in _verde:
+					x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			2: sole.shadow_enabled = false
+			3: cam.get_viewport().scaling_3d_scale = 0.7
+	_t_fps = 0.0
+	_n_fps = 0
 
 func _prima_istanza(n: Node) -> MeshInstance3D:
 	return n.find_children("*", "MeshInstance3D", true, false)[0]
@@ -1148,6 +1174,7 @@ func _gui_input(e: InputEvent) -> void:
 # ============================================================== ogni fotogramma
 
 func _process(dt: float) -> void:
+	_controlla_fluidita(dt)
 	_t += dt
 	if gira_menu:
 		yaw += dt * 0.045
