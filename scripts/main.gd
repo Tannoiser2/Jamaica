@@ -562,14 +562,21 @@ func _largo(w: float) -> Control:
 	c.custom_minimum_size.x = w
 	return c
 
+## Riprendendo una partita la stanza risponde dopo che il tavolo è già disegnato: il codice compare allora.
+var _qr_tv: QR = null
+func _mostra_qr_tv() -> void:
+	if is_instance_valid(_qr_tv) and rete.codice != "":
+		_qr_tv.imposta(rete.qr(rete.url))
+
 var _strisce := []
 func _fondo_tv(bh: HBoxContainer) -> void:
 	_strisce = []
-	if modo == "tv" and rete.codice != "":
-		var qr := QR.new()
-		qr.custom_minimum_size = Vector2(188, 188)
-		bh.add_child(qr)
-		qr.imposta(rete.qr(rete.url))
+	_qr_tv = null
+	if modo == "tv":
+		_qr_tv = QR.new()
+		_qr_tv.custom_minimum_size = Vector2(188, 188)
+		bh.add_child(_qr_tv)
+		_mostra_qr_tv()
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bh.add_child(v)
@@ -1623,6 +1630,7 @@ func _evento_rete(e: Dictionary) -> void:
 	match e.e:
 		"stanza":
 			_aggiorna_preparazione()
+			_mostra_qr_tv()
 			_pubblica()
 		"entra":
 			_entra_posto(str(e.uid), str(e.get("nome", "")))
