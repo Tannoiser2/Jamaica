@@ -47,6 +47,8 @@ var sugg: Label
 var sugg_box: PanelContainer
 var carta_gioco: CartaMano
 var batt: Battaglia
+## Da ospite: a quale richiesta del tavolo sta rispondendo (chi ospita scarta le risposte vecchie)
+var _ch := ""
 var avviso: Label
 var avviso_box: PanelContainer
 var finestra: Control
@@ -1082,6 +1084,7 @@ func _attendi(q: Dictionary) -> void:
 
 func _rispondi(r: Dictionary) -> void:
 	if modo == "ospite":
+		r.ch = _ch
 		rete.azione("r", r)
 		_nascondi_decisioni()
 		_suggerisci("Scelta inviata...")
@@ -1791,6 +1794,7 @@ func _stato_ospite(j: String) -> void:
 		return
 	posti = d.posti
 	opz = d.opz
+	_ch = str(d.get("ch", ""))
 	var nuovo := m == null or schermo != "partita" or int(d.st.round) < int(m.st.round)
 	if nuovo:
 		m = Motore.new(d.st)
