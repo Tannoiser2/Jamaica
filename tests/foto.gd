@@ -14,6 +14,10 @@ func _init() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 
+func vista(c: Vector3, d: float, gradi: float, giro: float) -> void:
+	main.mondo.bersaglio = c; main.mondo.dist = d; main.mondo.pitch = deg_to_rad(gradi); main.mondo.yaw = giro
+	main.mondo._mosso_cam = true; main.mondo._aggiorna_cam()
+
 func salva(s := "") -> void:
 	root.get_texture().get_image().save_png(out.replace(".png", s + ".png"))
 	print("FOTO ", out.replace(".png", s + ".png"))
@@ -73,10 +77,14 @@ func _process(_d: float) -> bool:
 			if ferma_a(sc, 3 if sc == "carta" else 1):
 				if sc == "carta": main._carta_sopra(main.m.st.gi[0].mano[0], true)
 				fatto = true
-		"alto", "diario", "scheda", "replay":
+		"alto", "vicino", "vicino2", "vicino3", "vicino4", "diario", "scheda", "replay":
 			if (main._mostrata == "fine" if sc == "replay" else ferma_a("carta", 4)):
 				match sc:
 					"alto": main.mondo.vista_alto()
+					"vicino": vista(Vector3(5, 0, -4), 9.5, 38, 0.2)
+					"vicino2": vista(Vector3(-7.5, 0, 1.5), 9.0, 35, -0.35)
+					"vicino3": vista(Vector3(3, 0, 5), 10.0, 32, 0.0)
+					"vicino4": vista(Vector3(-7, 0, -5.5), 10.0, 38, 0.6)
 					"diario": main._mostra_diario()
 					"scheda": main._dettagli(1)
 					"replay":

@@ -23,7 +23,7 @@ void fragment() {
 	float b = sin(pw.y * 5.3 + sin(pw.x * 3.7 - t * 0.6) * 1.5 - t * 0.5);
 	float caust = pow(1.0 - abs(a * b), 9.0);
 	c += w * caust * 0.055 * vec3(0.8, 1.0, 1.0);
-	float schiuma = smoothstep(0.50, 0.72, r.r + 0.13 * sin(t * 0.9 + pw.x * 2.3 + pw.y * 1.9)) * (0.6 + 0.4 * sin(pw.x * 19.0 + sin(pw.y * 23.0 + t)));
+	float schiuma = smoothstep(0.50, 0.72, r.b + 0.13 * sin(t * 0.9 + pw.x * 2.3 + pw.y * 1.9)) * (0.6 + 0.4 * sin(pw.x * 19.0 + sin(pw.y * 23.0 + t)));
 	c = mix(c, vec3(0.92, 0.97, 0.95), clamp(schiuma, 0.0, 1.0) * w * 0.34);
 	c = mix(c, c * vec3(0.60, 0.70, 1.0), notte * 0.48);
 	// le sabbie chiare non devono bruciare

@@ -9,7 +9,9 @@ signal nave_toccata(p: int)
 signal casella_sopra(c: int)
 
 const K := 0.005
-const ALT := 1.25              # metri per unità di rilievo
+const ALT := 2.0               # metri per unità di rilievo (ZMAX in tools/isole.py)
+const TETTO := 0.525           # altezza della scatola di navigazione
+const ROSA := 0.275            # altezza della rosa dei venti
 const SCALA_NAVE := 0.60
 ## Punti di passaggio per non attraversare la terra fra due caselle vicine
 const VIE := {"5-6": [], "6-7": [[4225, 2345]], "6-9": [[4640, 2420]], "19-20": [[1960, 2690]], "19-22": [[1730, 3060]], "21-28": [[760, 2330], [600, 2160]],
@@ -23,6 +25,7 @@ var sole: DirectionalLight3D
 var env: Environment
 var mat_tav: ShaderMaterial
 var rilievo: Image
+var mat_suolo: ShaderMaterial
 var bersaglio := Vector3.ZERO
 var dist := 26.0
 var yaw := 0.0
@@ -149,8 +152,8 @@ func _tavola() -> void:
 	if rilievo.is_compressed():
 		rilievo.decompress()
 	rilievo.convert(Image.FORMAT_RGBA8)
-	var nx := 300
-	var ny := 212
+	var nx := 150
+	var ny := 106
 	var V := PackedVector3Array()
 	var U := PackedVector2Array()
 	var N := PackedVector3Array()
@@ -164,7 +167,8 @@ func _tavola() -> void:
 		for i in nx + 1:
 			var u := float(i) / nx
 			var v := float(j) / ny
-			var h := rilievo.get_pixel(clampi(int(u * rw), 0, rw - 1), clampi(int(v * rh), 0, rh - 1)).r * ALT
+			var mare := rilievo.get_pixel(clampi(int(u * rw), 0, rw - 1), clampi(int(v * rh), 0, rh - 1)).g
+			var h := 0.05 if mini(i, nx - i) < 3 or mini(j, ny - j) < 3 else -0.14 * smoothstep(0.35, 0.0, mare)
 			V[j * (nx + 1) + i] = a3d(Vector2(u * Dati.W, v * Dati.H), h)
 			U[j * (nx + 1) + i] = Vector2(u, v)
 	for j in ny + 1:
@@ -192,6 +196,7 @@ func _tavola() -> void:
 	mat_tav.set_shader_parameter("tab", Tema.img("tabellone"))
 	mat_tav.set_shader_parameter("ril", Tema.img("rilievo"))
 	_mesh(me, mat_tav, Vector3.ZERO)
+	_isole()
 	# bordo di legno e piano del tavolo
 	var bw := Dati.W * K
 	var bh := Dati.H * K
@@ -217,6 +222,52 @@ func _tavola() -> void:
 	mp.uv1_scale = Vector3(11, 11, 1)
 	_mesh(pm, mp, Vector3(0, -0.41, 0), false)
 
+## Le isole modellate: terreno, scatola, forti, moli e tutto quello che ci sta sopra (assets/isole.json, da tools/isole.py).
+func _isole() -> void:
+	mat_suolo = ShaderMaterial.new()
+	mat_suolo.shader = load("res://assets/suolo.gdshader")
+	mat_suolo.set_shader_parameter("suolo", Tema.img("suolo"))
+	var te := _modello("terreno")
+	_vesti(te, mat_suolo)
+	radice.add_child(te)
+	var sc := _modello("scatola")
+	var disegno := _mat(Color(0.92, 0.92, 0.92), 0.6)
+	disegno.albedo_texture = Tema.img("tabellone")
+	_prima_istanza(sc).set_surface_override_material(0, disegno)
+	radice.add_child(sc)
+	for n in ["forti", "moli"]:
+		radice.add_child(_modello(n))
+	var kit := _mat(Color(0.76, 0.69, 0.60), 0.9)
+	kit.albedo_texture = load("res://assets/3d/kit.png")
+	var scoglio := _mat(Color(0.40, 0.29, 0.17), 0.95)
+	var cose: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/isole.json"))
+	for tipo: String in cose:
+		var tmp := _modello(tipo)
+		var del_kit := not (tipo in ["teschio", "capanna", "chioma_a", "chioma_b", "palma"] or tipo.begins_with("cartello"))
+		for x in tmp.find_children("*", "MeshInstance3D", true, false):
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = x.mesh
+			mm.instance_count = cose[tipo].size()
+			for i in cose[tipo].size():
+				var q: Array = cose[tipo][i]
+				mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, q[3]).scaled(Vector3.ONE * float(q[4])), a3d(Vector2(q[0], q[1]), q[2])))
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			if del_kit:
+				mi.material_override = scoglio if tipo.begins_with("roccia") else kit
+			if tipo in ["roccia_a", "roccia_b", "cassa", "barile2"]:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			radice.add_child(mi)
+		tmp.free()
+
+func _prima_istanza(n: Node) -> MeshInstance3D:
+	return n.find_children("*", "MeshInstance3D", true, false)[0]
+
+func _vesti(n: Node, mt: Material) -> void:
+	for x in n.find_children("*", "MeshInstance3D", true, false):
+		x.material_override = mt
+
 func _modello(n: String) -> Node3D:
 	return (load("res://assets/3d/%s.glb" % n) as PackedScene).instantiate()
 
@@ -230,21 +281,6 @@ func _prima_mesh(n: Node) -> Mesh:
 	return null
 
 func _arredi() -> void:
-	# palme sulle spiagge
-	var pal: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/palme.json"))
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	var tmp := _modello("palma")
-	mm.mesh = _prima_mesh(tmp)
-	mm.instance_count = pal.size()
-	for i in pal.size():
-		var p := Vector2(pal[i][0], pal[i][1])
-		var b := Basis(Vector3.UP, pal[i][3]).scaled(Vector3.ONE * 0.52 * float(pal[i][2]))
-		mm.set_instance_transform(i, Transform3D(b, a3d(p, quota(p) - 0.02)))
-	tmp.free()
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	radice.add_child(mi)
 	# la banca, dietro al tabellone: dobloni, provviste, polvere
 	var rr := RandomNumberGenerator.new()
 	rr.seed = 9
@@ -290,7 +326,7 @@ func _arredi() -> void:
 	su.position.y = 0.152
 	mazzo.add_child(su)
 	var pz := Vector2(3110, 1800)
-	mazzo.position = a3d(pz, 0.42 * ALT + 0.15)
+	mazzo.position = a3d(pz, TETTO + 0.15)
 	mazzo.rotation.y = -0.19
 	radice.add_child(mazzo)
 	# gabbiani
@@ -351,10 +387,10 @@ func _mesh_dado(riga: int) -> ArrayMesh:
 	return st_.commit()
 
 func _posto_dado(i: int) -> Vector3:
-	return a3d(Vector2(1916, 1622) if i == 0 else Vector2(2186, 1678), 0.42 * ALT + LATO * 0.5)
+	return a3d(Vector2(1916, 1622) if i == 0 else Vector2(2186, 1678), TETTO + LATO * 0.5)
 
 func _posto_lotta() -> Vector3:
-	return a3d(Vector2(3465, 1100), 0.22 * ALT + LATO * 0.5)
+	return a3d(Vector2(3465, 1100), ROSA + LATO * 0.5)
 
 func _orient(faccia: int, giro: float) -> Quaternion:
 	return (Basis(Vector3.UP, giro) * _base_faccia(faccia).inverse()).get_rotation_quaternion()
@@ -378,7 +414,7 @@ func _lancia(d: MeshInstance3D, faccia: int, dest: Vector3, giro: float, da: Vec
 
 ## Il Capitano tira i due dadi Azione davanti alla scatola di navigazione.
 func tira_dadi(v: Array) -> void:
-	var c := a3d(Vector2(2020, 2130), 0.42 * ALT + LATO * 0.5)
+	var c := a3d(Vector2(2020, 2130), TETTO + LATO * 0.5)
 	_lancia(dadi[1], int(v[1]) - 1, _posto_dado(1), 0.62, c + Vector3(1.6, 3.0, 5.0))
 	await _lancia(dadi[0], int(v[0]) - 1, _posto_dado(0), 0.62, c + Vector3(-1.0, 3.0, 5.0))
 
@@ -640,7 +676,7 @@ func _metti_forzieri() -> void:
 		forzieri[int(c)] = n
 	mazzo.visible = m.st.mazzo_t.size() > 0
 	mazzo.scale.y = maxf(0.15, m.st.mazzo_t.size() / 9.0)
-	mazzo.position.y = 0.42 * ALT + 0.15 * mazzo.scale.y
+	mazzo.position.y = TETTO + 0.15 * mazzo.scale.y
 
 func _crea_forziere(c: int) -> Node3D:
 	var q: Array = Dati.FORZIERI[c]
@@ -694,7 +730,7 @@ func tesoro(p: int, c: int, t: String, coperto: bool) -> void:
 	carta.queue_free()
 	create_tween().tween_property(n, "scale", Vector3.ONE * 0.01, 0.3 / vel).finished.connect(n.queue_free)
 	mazzo.scale.y = maxf(0.15, (mazzo.scale.y * 9.0 - 1.0) / 9.0)
-	mazzo.position.y = 0.42 * ALT + 0.15 * mazzo.scale.y
+	mazzo.position.y = TETTO + 0.15 * mazzo.scale.y
 
 # ============================================================== effetti
 
@@ -902,6 +938,7 @@ func notte(si: bool) -> void:
 	create_tween().tween_method(func(v: float):
 		_notte = v
 		mat_tav.set_shader_parameter("notte", v)
+		mat_suolo.set_shader_parameter("notte", v)
 		sole.light_color = Color(1.0, 0.95, 0.86).lerp(Color(0.62, 0.74, 1.0), v)
 		sole.light_energy = lerpf(0.40, 0.36, v)
 		sole.rotation_degrees = Vector3(lerpf(-50, -38, v), lerpf(-38, 35, v), 0)
@@ -914,6 +951,7 @@ func evidenzia(l: Array) -> void:
 	for e in evid:
 		e.nodo.queue_free()
 	evid = []
+	var scritte := []
 	for e in l:
 		var n := Node3D.new()
 		n.position = a3d(Dati.pos(e.c), 0.05)
@@ -943,7 +981,12 @@ func evidenzia(l: Array) -> void:
 		lb.modulate = Color(1, 0.97, 0.86)
 		lb.outline_modulate = Color(0.10, 0.05, 0.02)
 		lb.rotation = Vector3(deg_to_rad(-90), 0, 0)
-		lb.position = Vector3(0, 0.12, 1.22 if Dati.pos(e.c).y < 3150 else -1.22)
+		var lato := 1.22 if Dati.pos(e.c).y < 3150 else -1.22
+		for altra: Array in scritte:      # due caselle vicine: una scritta sotto, l'altra sopra
+			if altra[0].distance_to(Dati.pos(e.c)) < 700.0 and signf(altra[1]) == signf(lato):
+				lato = lato * 1.75 if Dati.pos(e.c).y > 2950 else -lato
+		scritte.append([Dati.pos(e.c), lato])
+		lb.position = Vector3(0, 0.12, lato)
 		lb.render_priority = 3
 		lb.outline_render_priority = 2
 		lb.no_depth_test = true
